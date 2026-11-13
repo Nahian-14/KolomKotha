@@ -1,3 +1,4 @@
+
 {
   "name": "kolomkotha",
   "version": "0.1.0",
@@ -43,5 +44,10 @@
     "tailwindcss": "^4",
     "tsx": "^4.23.15",
     "typescript": "^5"
+  },
+  "overrides": {
+    "jwks-rsa": {
+      "jose": "4.15.9"
+    }
   }
 }
