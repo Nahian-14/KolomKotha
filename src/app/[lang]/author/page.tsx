@@ -225,7 +225,7 @@ export default async function AuthorPage({ params }: PageProps<"/[lang]/author">
       <Container className="max-w-4xl">
         {author.otherWorks.length > 0 && (
           <Section title={a.otherWorks}>
-            <EntryList entries={author.otherWorks} lang={lang} linkLabel={a.viewLink} />
+            <EntryList entries={author.otherWorks} lang={lang} linkLabel={a.viewLink} showCovers />
           </Section>
         )}
         {author.interviews.length > 0 && (

@@ -57,11 +57,6 @@ export default async function LibraryPage({ params }: PageProps<"/[lang]/library
                   {item.book.hasEpub ? (
                     <div className="mt-auto flex flex-wrap items-center gap-x-4 gap-y-2 pt-4">
                       <ButtonLink href={`/${lang}/read/${item.book.slug}`} size="sm">{item.progress > 0 ? l.continue : l.read}</ButtonLink>
-                      {item.downloadsLeft > 0 ? (
-                        <a href={`/api/books/${item.book.slug}/download`} className="text-sm text-gold hover:text-gold-soft" title={l.downloadsLeft.replace("{count}", formatNumber(item.downloadsLeft, lang))}>
-                          {l.download}
-                        </a>
-                      ) : null}
                     </div>
                   ) : (
                     <p className="mt-auto pt-4 text-xs text-muted">{l.noEpub}</p>

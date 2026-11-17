@@ -36,6 +36,8 @@ export const entrySchema = new Schema(
     title: bilingual(),
     description: bilingual(),
     url: { type: String, default: "", trim: true },
+    /** Optional cover picture (used for "other works"). "db:<id>" or an https URL. */
+    cover: { type: String, default: "", trim: true },
   },
   { _id: false },
 );

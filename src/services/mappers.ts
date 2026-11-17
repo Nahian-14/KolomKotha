@@ -85,13 +85,14 @@ export function toBookDTO(
 }
 
 const toEntries = (
-  list: { year?: string | null; title?: unknown; description?: unknown; url?: string | null }[] | undefined,
+  list: { year?: string | null; title?: unknown; description?: unknown; url?: string | null; cover?: string | null }[] | undefined,
 ): EntryDTO[] =>
   (list ?? []).map((e) => ({
     year: e.year ?? "",
     title: bi(e.title as Bilingual),
     description: bi(e.description as Bilingual),
     url: e.url ?? "",
+    cover: resolveImage(e.cover),
   }));
 
 const toSocial = (s: Partial<SocialLinks> | null | undefined): SocialLinks => ({

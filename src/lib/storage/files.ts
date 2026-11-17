@@ -125,12 +125,16 @@ async function sweepStale() {
     const [books, articles, authors] = await Promise.all([
       Book.find().select("coverFront coverBack epubPath samplePath").lean(),
       Article.find().select("cover").lean(),
-      Author.find().select("portrait").lean(),
+      Author.find().select("portrait otherWorks.cover").lean(),
     ]);
     const used = new Set<string>();
     for (const b of books) [b.coverFront, b.coverBack, b.epubPath, b.samplePath].forEach((r) => { const i = parseRef(r); if (i) used.add(i); });
     for (const a of articles) { const i = parseRef(a.cover); if (i) used.add(i); }
-    for (const a of authors) { const i = parseRef(a.portrait); if (i) used.add(i); }
+    for (const a of authors) {
+      const i = parseRef(a.portrait);
+      if (i) used.add(i);
+      for (const w of a.otherWorks ?? []) { const c = parseRef(w.cover); if (c) used.add(c); }
+    }
     for (const f of old) if (!used.has(String(f._id))) staleIds.push(String(f._id));
   }
   await Promise.all(staleIds.map(deleteById));

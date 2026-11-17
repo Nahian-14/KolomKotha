@@ -152,7 +152,6 @@ export default async function BookPage({ params, searchParams }: PageProps<"/[la
               <>
                 <p className="w-full text-sm text-gold-soft">{d.owned}</p>
                 {book.hasEpub && <ButtonLink href={`/${lang}/read/${book.slug}`}>{d.readOnline}</ButtonLink>}
-                {book.hasEpub && <ButtonLink href={`/api/books/${book.slug}/download`} variant="outline">{d.downloadEpub}</ButtonLink>}
               </>
             ) : state.openOrderNumber ? (
               <ButtonLink href={`/${lang}/account/orders/${state.openOrderNumber}`}>{d.viewOrder}</ButtonLink>

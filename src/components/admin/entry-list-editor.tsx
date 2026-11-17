@@ -2,12 +2,13 @@
 
 import { useState } from "react";
 import { adminBtnOutline, adminInput } from "./admin-form";
+import { UploadControl } from "./file-upload";
 
-export type Entry = { year: string; title: { bn: string; en: string }; description: { bn: string; en: string }; url: string };
-const blank = (): Entry => ({ year: "", title: { bn: "", en: "" }, description: { bn: "", en: "" }, url: "" });
+export type Entry = { year: string; title: { bn: string; en: string }; description: { bn: string; en: string }; url: string; cover?: string };
+const blank = (): Entry => ({ year: "", title: { bn: "", en: "" }, description: { bn: "", en: "" }, url: "", cover: "" });
 
 /** Editable list of {year, title, description, url}; submitted as JSON in a hidden field. */
-export function EntryListEditor({ name, label, initial }: { name: string; label: string; initial: Entry[] }) {
+export function EntryListEditor({ name, label, initial, withCover = false }: { name: string; label: string; initial: Entry[]; withCover?: boolean }) {
   const [rows, setRows] = useState<Entry[]>(initial);
   const set = (i: number, patch: Partial<Entry>) => setRows((r) => r.map((x, j) => (j === i ? { ...x, ...patch } : x)));
   return (
@@ -26,6 +27,9 @@ export function EntryListEditor({ name, label, initial }: { name: string; label:
             <textarea rows={2} value={r.description.bn} onChange={(e) => set(i, { description: { ...r.description, bn: e.target.value } })} placeholder="Details (বাংলা)" aria-label="Details Bengali" className={adminInput} />
             <textarea rows={2} value={r.description.en} onChange={(e) => set(i, { description: { ...r.description, en: e.target.value } })} placeholder="Details (English)" aria-label="Details English" className={adminInput} />
           </div>
+          {withCover && (
+            <UploadControl kind="image" label="Cover picture (optional)" value={r.cover ?? ""} onChange={(v) => set(i, { cover: v })} hint="JPG, PNG or WebP, up to 3 MB. Portrait (2:3) looks best." />
+          )}
           <div className="flex flex-wrap items-center gap-2">
             <input value={r.url} onChange={(e) => set(i, { url: e.target.value })} placeholder="Link (optional, https://…)" aria-label="Link" className={`${adminInput} flex-1`} />
             <button type="button" onClick={() => setRows((x) => x.filter((_, j) => j !== i))} className={adminBtnOutline}>Remove</button>

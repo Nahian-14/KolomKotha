@@ -19,15 +19,10 @@ async function call(action: string, init: RequestInit, query = "") {
   return data;
 }
 
-/**
- * Uploads the file to the site's own database in 2 MB pieces (works within hosting
- * request limits), then stores the resulting reference ("db:<id>") in a form field.
- * The server re-checks the finished file (real EPUB / real image) before accepting it.
- */
-export function FileUpload({
-  name, label, kind, initial, hint,
-}: { name: string; label: string; kind: "image" | "epub"; initial: string; hint?: string }) {
-  const [value, setValue] = useState(initial);
+/** The picker + progress + preview, controlled by the parent. */
+export function UploadControl({
+  label, kind, value, onChange, name, hint,
+}: { label?: string; kind: "image" | "epub"; value: string; onChange: (v: string) => void; name?: string; hint?: string }) {
   const [progress, setProgress] = useState<number | null>(null);
   const [error, setError] = useState("");
 
@@ -47,7 +42,7 @@ export function FileUpload({
         setProgress(Math.round(((n + 1) / total) * 100));
       }
       const done = await call("finalize", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id }) });
-      setValue(done.ref);
+      onChange(done.ref);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Upload failed.");
     } finally {
@@ -57,7 +52,7 @@ export function FileUpload({
 
   return (
     <div className="space-y-1.5">
-      <span className="text-sm text-muted">{label}</span>
+      {label && <span className="text-sm text-muted">{label}</span>}
       <div className="flex flex-wrap items-start gap-3">
         {kind === "image" && value && (
           // eslint-disable-next-line @next/next/no-img-element
@@ -65,13 +60,21 @@ export function FileUpload({
         )}
         <div className="min-w-0 flex-1 space-y-2">
           <input type="file" accept={kind === "epub" ? ".epub,application/epub+zip" : "image/jpeg,image/png,image/webp"} onChange={(e) => onFile(e.target.files?.[0])} className="block w-full text-sm text-muted file:mr-3 file:rounded-lg file:border file:border-line file:bg-surface file:px-3 file:py-1.5 file:text-ivory" />
-          <input name={name} value={value} onChange={(e) => setValue(e.target.value)} readOnly={kind === "epub"} placeholder={kind === "image" ? "or paste an image URL" : "No file uploaded"} className={adminInput} />
+          <input name={name} value={value} onChange={(e) => onChange(e.target.value)} readOnly={kind === "epub"} placeholder={kind === "image" ? "or paste an image URL" : "No file uploaded"} className={adminInput} aria-label={label ?? "File"} />
           {progress !== null && <div className="h-1.5 overflow-hidden rounded-full bg-line"><div className="h-full bg-gold" style={{ width: `${progress}%` }} /></div>}
-          {value && <button type="button" onClick={() => setValue("")} className="text-xs text-muted underline">Remove</button>}
+          {value && <button type="button" onClick={() => onChange("")} className="text-xs text-muted underline">Remove</button>}
           {error && <p role="alert" className="text-xs text-[#e58b7b]">{error}</p>}
           {hint && <p className="text-xs text-muted/70">{hint}</p>}
         </div>
       </div>
     </div>
   );
+}
+
+/** Uploads to the site's own database in 2 MB pieces and stores the reference in a form field. */
+export function FileUpload({
+  name, label, kind, initial, hint,
+}: { name: string; label: string; kind: "image" | "epub"; initial: string; hint?: string }) {
+  const [value, setValue] = useState(initial);
+  return <UploadControl name={name} label={label} kind={kind} value={value} onChange={setValue} hint={hint} />;
 }

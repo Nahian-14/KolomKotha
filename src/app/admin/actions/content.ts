@@ -110,7 +110,7 @@ export async function deleteArticleAction(fd: FormData): Promise<void> {
 
 // ------------------------------------------------------------ author profile
 const biZ = z.object({ bn: z.string().max(5000).default(""), en: z.string().max(5000).default("") });
-const entriesZ = z.array(z.object({ year: z.string().max(60).default(""), title: biZ, description: biZ, url: z.string().max(600).default("") })).max(60);
+const entriesZ = z.array(z.object({ year: z.string().max(60).default(""), title: biZ, description: biZ, url: z.string().max(600).default(""), cover: z.string().max(600).default("") })).max(60);
 
 const AUTHOR_TEXT = ["intro", "bio", "birth", "death", "profession", "languages", "knownFor", "writingJourney", "philosophy"] as const;
 const AUTHOR_LISTS = ["education", "career", "achievements", "awards", "timeline", "otherWorks", "interviews"] as const;
@@ -134,6 +134,7 @@ export async function saveAuthorAction(_p: AdminState, fd: FormData): Promise<Ad
     }
     if (!parsed.success) return { error: `The “${f}” list has an invalid entry.` };
     if (parsed.data.some((e) => !urlOk(e.url))) return { error: `A link in “${f}” must start with http:// or https://.` };
+    if (parsed.data.some((e) => !imageOk(e.cover))) return { error: `A cover picture in “${f}” must be an uploaded image or an http(s) link.` };
     data[f] = parsed.data.filter((e) => e.year || e.title.bn || e.title.en || e.description.bn || e.description.en);
   }
   const social: Record<string, string> = {};
@@ -146,10 +147,10 @@ export async function saveAuthorAction(_p: AdminState, fd: FormData): Promise<Ad
   try {
     await connectToDatabase();
     const doc = (await Author.findOne()) ?? new Author();
-    const oldPortrait = doc.portrait;
+    const oldFiles = [doc.portrait, ...(doc.otherWorks ?? []).map((w) => w.cover)];
     doc.set(data);
     await doc.save();
-    await releaseFiles([oldPortrait], [portrait]);
+    await releaseFiles(oldFiles, [portrait, ...(((data.otherWorks as { cover: string }[]) ?? []).map((w) => w.cover))]);
     await recordAudit(admin, "author.update", "author", String(doc._id));
   } catch (e) {
     return { error: errMsg(e) };
@@ -166,8 +167,6 @@ export async function saveSettingsAction(_p: AdminState, fd: FormData): Promise<
     social[s] = text(fd, `social_${s}`, 300);
     if (!urlOk(social[s])) return { error: `The ${s} link must start with http:// or https://.` };
   }
-  const limit = Number(text(fd, "downloadLimit", 4) || 5);
-  if (!Number.isInteger(limit) || limit < 1 || limit > 100) return { error: "Download limit must be a whole number from 1 to 100." };
   try {
     await connectToDatabase();
     await SiteSettings.findOneAndUpdate(
@@ -177,7 +176,6 @@ export async function saveSettingsAction(_p: AdminState, fd: FormData): Promise<
           contactEmail: text(fd, "contactEmail", 254).toLowerCase(), social,
           heroHeadline: bi(fd, "heroHeadline", 200), heroSubheadline: bi(fd, "heroSubheadline", 400),
           payment: { bkashNumber: text(fd, "bkashNumber", 40), nagadNumber: text(fd, "nagadNumber", 40), bankDetails: text(fd, "bankDetails", 600), instructions: bi(fd, "instructions", 1500) },
-          downloadLimit: limit,
         },
       },
       { upsert: true, runValidators: true },

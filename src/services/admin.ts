@@ -195,3 +195,11 @@ export async function adminAuthorPortrait(): Promise<string> {
   await connectToDatabase();
   return (await Author.findOne().select("portrait").lean())?.portrait ?? "";
 }
+
+/** Other works with the stored cover values ("db:<id>"), for the editor. */
+export async function adminOtherWorks() {
+  const { Author } = await import("@/models/author");
+  await connectToDatabase();
+  const a = await Author.findOne().select("otherWorks").lean();
+  return (a?.otherWorks ?? []).map((e) => ({ year: e.year ?? "", title: bi(e.title), description: bi(e.description), url: e.url ?? "", cover: e.cover ?? "" }));
+}

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import type { Book, NavItem, Rendition } from "epubjs";
+import type { Book, Contents, NavItem, Rendition } from "epubjs";
 import { Bookmark as BookmarkIcon, ChevronLeft, ChevronRight, List, Maximize, Settings2, Highlighter, X } from "lucide-react";
 import {
   addBookmarkAction, addHighlightAction, removeBookmarkAction, removeHighlightAction, saveProgressAction,
@@ -33,6 +33,34 @@ function loadPrefs(): Prefs {
     return DEFAULTS;
   }
 }
+
+/** Styles injected into every chapter. `!important` so the book's own colours/fonts can never win (fixes dark mode text). */
+function themeCss(p: Prefs): string {
+  const th = THEMES[p.theme];
+  const link = p.theme === "dark" ? "#D8B97C" : "#7A5C2E";
+  return `
+html, body { background: ${th.bg} !important; color: ${th.fg} !important; font-size: ${p.size}% !important; line-height: ${p.lineHeight} !important; font-family: ${FONTS[p.family]} !important; touch-action: pan-y pinch-zoom; }
+body { padding-left: ${p.margin}% !important; padding-right: ${p.margin}% !important; }
+body *:not(img):not(svg):not(svg *) { color: ${th.fg} !important; background-color: transparent !important; font-family: inherit !important; line-height: inherit !important; }
+a, a * { color: ${link} !important; }
+img, svg { max-width: 100% !important; }
+::selection { background: rgba(182,154,106,.45) !important; }
+body, body * { -webkit-touch-callout: none; }
+@media print { body { display: none !important; } }
+`;
+}
+
+function styleDocument(doc: Document, p: Prefs) {
+  let el = doc.getElementById("kk-theme") as HTMLStyleElement | null;
+  if (!el) {
+    el = doc.createElement("style");
+    el.id = "kk-theme";
+    doc.head.appendChild(el);
+  }
+  el.textContent = themeCss(p);
+}
+
+const hasSelection = (win: Window) => Boolean(win.getSelection()?.toString().length);
 
 export function EpubReader({
   lang, slug, title, src, backHref, persist, sample, labels, initial,
@@ -67,16 +95,17 @@ export function EpubReader({
 
   // ---- preferences -------------------------------------------------------
 
+  const relayout = useRef<ReturnType<typeof setTimeout> | null>(null);
   const applyPrefs = useCallback((p: Prefs) => {
     const r = rendition.current;
     if (!r) return;
-    const th = THEMES[p.theme];
-    r.themes.override("color", th.fg);
-    r.themes.override("background", th.bg);
-    r.themes.override("font-size", `${p.size}%`);
-    r.themes.override("line-height", String(p.lineHeight));
-    r.themes.override("font-family", FONTS[p.family]);
-    r.themes.override("padding", `0 ${p.margin}%`);
+    const found = r.getContents() as unknown as Contents | Contents[];
+    for (const c of Array.isArray(found) ? found : [found]) if (c?.document) styleDocument(c.document, p);
+    // Font size / margins change how pages break: re-flow at the current position so it takes effect at once.
+    if (relayout.current) clearTimeout(relayout.current);
+    relayout.current = setTimeout(() => {
+      void r.display(location.current.cfi || undefined);
+    }, 120);
   }, []);
 
   const updatePrefs = (patch: Partial<Prefs>) => {
@@ -107,7 +136,7 @@ export function EpubReader({
 
     (async () => {
       try {
-        const res = await fetch(src, { credentials: "same-origin" });
+        const res = await fetch(src, { credentials: "same-origin", headers: { "x-kk-reader": "1" } });
         if (!res.ok) throw new Error(String(res.status));
         const data = await res.arrayBuffer();
         const ePub = (await import("epubjs")).default;
@@ -120,7 +149,43 @@ export function EpubReader({
         book.current = b;
         const r = b.renderTo(el, { width: "100%", height: "100%", flow: "paginated", spread: "none", allowScriptedContent: false });
         rendition.current = r;
-        applyPrefs(prefsRef.current);
+
+        // Runs for every chapter as it is loaded.
+        (r.hooks.content as unknown as { register: (fn: (c: Contents) => void) => void }).register((contents) => {
+          const doc = contents.document;
+          const win = contents.window;
+          styleDocument(doc, prefsRef.current);
+
+          // No copying, cutting, drag-out or right-click menu (selection stays so readers can highlight).
+          const block = (e: Event) => e.preventDefault();
+          for (const type of ["copy", "cut", "contextmenu", "dragstart"]) doc.addEventListener(type, block);
+          doc.addEventListener("keydown", (e: KeyboardEvent) => {
+            if ((e.ctrlKey || e.metaKey) && ["c", "x", "a", "p", "s", "u"].includes(e.key.toLowerCase())) e.preventDefault();
+          });
+
+          // Phones: swipe left/right or tap the left/right edge to turn the page.
+          let sx = 0, sy = 0, st = 0;
+          doc.addEventListener("touchstart", (e: TouchEvent) => {
+            const t = e.changedTouches[0];
+            sx = t.clientX; sy = t.clientY; st = Date.now();
+          }, { passive: true });
+          doc.addEventListener("touchend", (e: TouchEvent) => {
+            if (hasSelection(win)) return;
+            const t = e.changedTouches[0];
+            const dx = t.clientX - sx, dy = t.clientY - sy;
+            if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+              void (dx < 0 ? r.next() : r.prev());
+            } else if (Math.abs(dx) < 12 && Math.abs(dy) < 12 && Date.now() - st < 500) {
+              if ((e.target as Element | null)?.closest?.("a")) return;
+              // The chapter frame is wider than the screen, so measure against the visible reading area.
+              const frame = win.frameElement?.getBoundingClientRect();
+              const box = el.getBoundingClientRect();
+              const x = ((frame?.left ?? 0) + t.clientX - box.left) / box.width;
+              if (x < 0.3) void r.prev();
+              else if (x > 0.7) void r.next();
+            }
+          }, { passive: true });
+        });
 
         // Paint saved highlights whenever a chapter renders.
         for (const h of highlights.current) {
@@ -175,6 +240,7 @@ export function EpubReader({
       cancelled = true;
       document.removeEventListener("visibilitychange", onHide);
       if (saveTimer.current) clearTimeout(saveTimer.current);
+      if (relayout.current) clearTimeout(relayout.current);
       flush();
       rendition.current?.destroy();
       book.current?.destroy();
@@ -238,7 +304,7 @@ export function EpubReader({
   const btn = "grid h-10 w-10 place-items-center rounded-full hover:bg-black/10";
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col" style={{ background: th.bg, color: th.fg }} lang={lang}>
+    <div className="fixed inset-0 z-50 flex flex-col print:hidden" style={{ background: th.bg, color: th.fg }} lang={lang} onCopy={(e) => e.preventDefault()} onCut={(e) => e.preventDefault()} onContextMenu={(e) => e.preventDefault()}>
       <header className="flex items-center gap-1 border-b px-3 py-2" style={{ borderColor: `${th.fg}22` }}>
         <Link href={backHref} className={btn} aria-label={labels.close}><X size={20} /></Link>
         <div className="mx-2 min-w-0 flex-1">
@@ -337,10 +403,12 @@ export function EpubReader({
       </div>
 
       <footer className="flex items-center gap-3 border-t px-4 py-2 text-xs" style={{ borderColor: `${th.fg}22` }}>
+        <button className="grid h-9 w-9 place-items-center rounded-full hover:bg-black/10 sm:hidden" onClick={() => void rendition.current?.prev()} aria-label={labels.prev}><ChevronLeft size={20} /></button>
         <div className="h-1 flex-1 overflow-hidden rounded-full" style={{ background: `${th.fg}22` }}>
           <div className="h-full" style={{ width: `${percent}%`, background: "#B69A6A" }} />
         </div>
         <span>{labels.progress.replace("{percent}", String(percent))}</span>
+        <button className="grid h-9 w-9 place-items-center rounded-full hover:bg-black/10 sm:hidden" onClick={() => void rendition.current?.next()} aria-label={labels.next}><ChevronRight size={20} /></button>
       </footer>
     </div>
   );

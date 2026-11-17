@@ -84,6 +84,7 @@ const entry = (year: string, title: Bilingual, description: Bilingual = NOTE) =>
   title,
   description,
   url: "",
+  cover: null as string | null,
 });
 
 export const sampleAuthor = {

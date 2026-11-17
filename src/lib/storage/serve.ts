@@ -20,7 +20,9 @@ const deny = (status: number, msg: string) =>
   new Response(msg, { status, headers: { "Cache-Control": "no-store", "Content-Type": "text/plain" } });
 
 /** Serves the full EPUB (owners only) or the free sample (anyone) from the database. */
-export async function serveEpub(slug: string, kind: "full" | "sample"): Promise<Response> {
+export async function serveEpub(slug: string, kind: "full" | "sample", request?: Request): Promise<Response> {
+  // The full book is only for the in-site reader (which sends this header), not for opening the URL directly.
+  if (kind === "full" && request?.headers.get("x-kk-reader") !== "1") return deny(403, "Open the book from your library");
   const book = await getBookBySlug(slug);
   if (!book) return deny(404, "Not found");
   const mode = dataMode();

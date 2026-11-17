@@ -55,6 +55,7 @@ export type EntryDTO = {
   title: Bilingual;
   description: Bilingual;
   url: string;
+  cover: string | null;
 };
 
 export type SocialLinks = {

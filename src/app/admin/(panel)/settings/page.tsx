@@ -22,9 +22,6 @@ export default async function SettingsAdmin() {
             <BiInput label="Extra instructions" name="instructions" value={s.payment.instructions} area rows={3} />
           </div>
         </Card>
-        <Card title="Downloads">
-          <Label label="How many times can a reader download each purchased EPUB?"><input name="downloadLimit" inputMode="numeric" defaultValue={s.downloadLimit} className={`${adminInput} max-w-32`} /></Label>
-        </Card>
         <Card title="Home page">
           <div className="space-y-4">
             <BiInput label="Headline (empty = default)" name="heroHeadline" value={s.heroHeadline} />
